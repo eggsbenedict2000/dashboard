@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My School Week</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f2f6f8; color: #1d2b36; font: 16px/1.5 system-ui, sans-serif; }
+    header { background: #246b67; color: white; padding: 1.5rem max(1rem, calc((100% - 1000px)/2)); }
+    header h1 { margin: 0; }
+    header p { margin: .3rem 0 0; }
+    main { max-width: 1000px; margin: auto; padding: 1rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    section { background: white; border: 1px solid #dce5e9; border-radius: 12px; padding: 1rem; }
+    h2 { font-size: 1.2rem; margin: 0 0 .8rem; }
+    h3 { font-size: 1rem; margin: 1rem 0 .4rem; }
+    form, .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: end; }
+    label { display: grid; gap: .25rem; flex: 1 1 130px; color: #61717d; font-size: .9rem; }
+    input, select, button { font: inherit; border-radius: 8px; padding: .6rem .7rem; }
+    input, select { width: 100%; border: 1px solid #dce5e9; background: white; color: #1d2b36; }
+    button { border: 0; background: #246b67; color: white; cursor: pointer; font-weight: 600; }
+    button.secondary { background: #e5f3f0; color: #246b67; }
+    button.delete { padding: .2rem .4rem; background: transparent; color: #a23838; }
+    .item-list { list-style: none; padding: 0; margin: .7rem 0 0; }
+    .item-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-top: 1px solid #dce5e9; padding: .6rem 0; }
+    .muted, small { color: #61717d; }
+    .meal-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; margin-top: .7rem; }
+    .day-card { border: 1px solid #dce5e9; border-radius: 9px; padding: .6rem; }
+    .day-card strong { display: block; color: #246b67; }
+    .weather-box { background: #e5f3f0; border-radius: 9px; padding: .7rem; margin-top: .7rem; }
+    .check-row { display: flex; align-items: center; gap: .5rem; }
+    .check-row input { width: auto; }
+    .done { text-decoration: line-through; opacity: .6; }
+    .status { color: #61717d; min-height: 1.4em; }
+    .wide { grid-column: 1 / -1; }
+    @media (max-width: 680px) { main { grid-template-columns: 1fr; } .wide { grid-column: auto; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>My School Week</h1>
+    <p>Homework, meals, weather, and packing checklist</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Homework planner</h2>
+      <form id="homework-form">
+        <label>Assignment<input id="hw-title" required maxlength="100" placeholder="Biology worksheet"></label>
+        <label>Subject<input id="hw-subject" required maxlength="50" placeholder="Biology"></label>
+        <label>Due date<input id="hw-date" type="date" required></label>
+        <button>Add</button>
+      </form>
+      <ul class="item-list" id="homework-list"></ul>
+    </section>
+
+    <section>
+      <h2>Lunch &amp; recipe organiser</h2>
+      <form id="meal-form">
+        <label>Day
+          <select id="meal-day">
+            <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+            <option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option>
+          </select>
+        </label>
+        <label>Meal or recipe<input id="meal-name" required maxlength="100" placeholder="Pasta salad"></label>
+        <button>Add</button>
+      </form>
+      <div class="meal-grid" id="meal-grid"></div>
+    </section>
+
+    <section>
+      <h2>Weather &amp; packing suggestion</h2>
+      <form id="weather-form">
+        <label>City or town<input id="weather-place" value="Melbourne" required maxlength="80"></label>
+        <button>Check weather</button>
+      </form>
+      <div class="weather-box" id="weather-result">Enter a place to see the forecast.</div>
+      <p class="status" id="weather-status" role="status"></p>
+    </section>
+
+    <section>
+      <h2>School-day packing checklist</h2>
+      <form id="template-form">
+        <label>Reusable checklist item<input id="template-item" required maxlength="80" placeholder="Art folder"></label>
+        <button>Add item</button>
+      </form>
+      <h3>Reusable items</h3>
+      <ul class="item-list" id="template-list"></ul>
+      <button class="secondary" id="reset-checklist" type="button">Reset today’s checklist</button>
+      <h3>Today’s checklist</h3>
+      <ul class="item-list" id="today-list"></ul>
+    </section>
+
+    <section class="wide">
+      <h2>Back up or restore your planner</h2>
+      <p class="muted">Your planner saves in this browser. Export a backup file to keep a copy or transfer it to another device.</p>
+      <div class="row">
+        <button id="export-button" type="button">Export backup</button>
+        <label>Import backup file<input id="import-file" type="file" accept="application/json,.json"></label>
+      </div>
+      <p class="status" id="backup-status" role="status"></p>
+    </section>
+  </main>
+
+  <script>
+    const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    const KEYS = {
+      homework: "schoolWeekHomework",
+      meals: "schoolWeekMeals",
+      templates: "schoolWeekTemplates",
+      checked: "schoolWeekChecked"
+    };
+
+    function load(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+      catch { return fallback; }
+    }
+
+    function saveAll() {
+      localStorage.setItem(KEYS.homework, JSON.stringify(homework));
+      localStorage.setItem(KEYS.meals, JSON.stringify(meals));
+      localStorage.setItem(KEYS.templates, JSON.stringify(templates));
+      localStorage.setItem(KEYS.checked, JSON.stringify(checked));
+    }
+
+    function esc(value) {
+      return String(value).replace(/[&<>"']/g, c =>
+        ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
+    }
+
+    let homework = load(KEYS.homework, []);
+    let meals = load(KEYS.meals, []);
+    let templates = load(KEYS.templates, ["Books", "Pencil case", "Lunch", "Water bottle"]);
+    let checked = load(KEYS.checked, {});
+
+    function renderHomework() {
+      homework.sort((a, b) => a.date.localeCompare(b.date));
+      document.getElementById("homework-list").innerHTML = homework.length
+        ? homework.map((x, i) => `
+          <li>
+            <span><strong>${esc(x.title)}</strong><br><small>${esc(x.subject)} · Due ${esc(x.date)}</small></span>
+            <button class="delete" data-hw="${i}" type="button">Delete</button>
+          </li>`).join("")
+        : '<li class="muted">No assignments yet.</li>';
+    }
+
+    document.getElementById("homework-form").addEventListener("submit", e => {
+      e.preventDefault();
+      homework.push({
+        title: document.getElementById("hw-title").value.trim(),
+        subject: document.getElementById("hw-subject").value.trim(),
+        date: document.getElementById("hw-date").value
+      });
+      saveAll();
+      e.target.reset();
+      renderHomework();
+    });
+
+    document.getElementById("homework-list").addEventListener("click", e => {
+      if (e.target.dataset.hw !== undefined) {
+        homework.splice(Number(e.target.dataset.hw), 1);
+        saveAll();
+        renderHomework();
+      }
+    });
+
+    function renderMeals() {
+      document.getElementById("meal-grid").innerHTML = DAYS.map(day => {
+        const items = meals.filter(x => x.day === day);
+        return `<div class="day-card"><strong>${day}</strong>${
+          items.length
+            ? items.map(x => `<div>${esc(x.name)} <button class="delete" data-meal="${esc(x.id)}" type="button">×</button></div>`).join("")
+            : '<span class="muted">Nothing planned</span>'
+        }</div>`;
+      }).join("");
+    }
+
+    document.getElementById("meal-form").addEventListener("submit", e => {
+      e.preventDefault();
+      meals.push({
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+        day: document.getElementById("meal-day").value,
+        name: document.getElementById("meal-name").value.trim()
+      });
+      saveAll();
+      document.getElementById("meal-name").value = "";
+      renderMeals();
+    });
+
+    document.getElementById("meal-grid").addEventListener("click", e => {
+      if (e.target.dataset.meal) {
+        meals = meals.filter(x => x.id !== e.target.dataset.meal);
+        saveAll();
+        renderMeals();
+      }
+    });
+
+    function renderChecklist() {
+      document.getElementById("template-list").innerHTML = templates.length
+        ? templates.map((x, i) => `
+          <li>${esc(x)}<button class="delete" data-template="${i}" type="button">Delete</button></li>`).join("")
+        : '<li class="muted">No reusable items yet.</li>';
+
+      document.getElementById("today-list").innerHTML = templates.length
+        ? templates.map((x, i) => `
+          <li><label class="check-row">
+            <input type="checkbox" data-check="${i}" ${checked[i] ? "checked" : ""}>
+            <span class="${checked[i] ? "done" : ""}">${esc(x)}</span>
+          </label></li>`).join("")
+        : '<li class="muted">Add items above.</li>';
+    }
+
+    document.getElementById("template-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const item = document.getElementById("template-item").value.trim();
+      if (item && !templates.includes(item)) templates.push(item);
+      checked = {};
+      saveAll();
+      e.target.reset();
+      renderChecklist();
+    });
+
+    document.getElementById("template-list").addEventListener("click", e => {
+      if (e.target.dataset.template !== undefined) {
+        templates.splice(Number(e.target.dataset.template), 1);
+        checked = {};
+        saveAll();
+        renderChecklist();
+      }
+    });
+
+    document.getElementById("today-list").addEventListener("change", e => {
+      if (e.target.dataset.check !== undefined) {
+        checked[e.target.dataset.check] = e.target.checked;
+        saveAll();
+        renderChecklist();
+      }
+    });
+
+    document.getElementById("reset-checklist").addEventListener("click", () => {
+      checked = {};
+      saveAll();
+      renderChecklist();
+    });
+
+    document.getElementById("export-button").addEventListener("click", () => {
+      const backup = { homework, meals, templates, checked };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "school-week-backup.json";
+      link.click();
+      URL.revokeObjectURL(link.href);
+      document.getElementById("backup-status").textContent = "Backup downloaded.";
+    });
+
+    document.getElementById("import-file").addEventListener("change", async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      try {
+        const data = JSON.parse(await file.text());
+        if (!Array.isArray(data.homework) || !Array.isArray(data.meals) ||
+            !Array.isArray(data.templates) || typeof data.checked !== "object") {
+          throw new Error("That file doesn’t look like a planner backup.");
+        }
+
+        homework = data.homework;
+        meals = data.meals;
+        templates = data.templates;
+        checked = data.checked || {};
+        saveAll();
+        renderHomework();
+        renderMeals();
+        renderChecklist();
+        document.getElementById("backup-status").textContent = "Backup imported.";
+      } catch (error) {
+        document.getElementById("backup-status").textContent = error.message;
+      }
+
+      e.target.value = "";
+    });
+
+    const conditions = {
+      0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Cloudy",
+      45: "Foggy", 48: "Foggy", 51: "Light drizzle", 53: "Drizzle",
+      55: "Heavy drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain",
+      80: "Showers", 81: "Showers", 82: "Heavy showers", 95: "Thunderstorms"
+    };
+
+    async function getWeather(place) {
+      const result = document.getElementById("weather-result");
+      const status = document.getElementById("weather-status");
+      status.textContent = "Looking up forecast…";
+
+      try {
+        const geo = new URL("https://geocoding-api.open-meteo.com/v1/search");
+        geo.search = new URLSearchParams({ name: place, count: "1", language: "en", format: "json" });
+        const geoResponse = await fetch(geo);
+        if (!geoResponse.ok) throw new Error("Could not look up that place.");
+
+        const location = (await geoResponse.json()).results?.[0];
+        if (!location) throw new Error("No matching place found.");
+
+        const url = new URL("https://api.open-meteo.com/v1/forecast");
+        url.search = new URLSearchParams({
+          latitude: location.latitude,
+          longitude: location.longitude,
+          daily: "weather_code,temperature_2m_max,precipitation_probability_max",
+          timezone: "auto",
+          forecast_days: "1"
+        });
+
+        const response = await fetch(url);
+        if (!response.ok) throw new Error("Could not get the forecast.");
+
+        const data = await response.json();
+        const high = data.daily.temperature_2m_max[0];
+        const rain = data.daily.precipitation_probability_max[0];
+        let tip = "Check conditions before leaving.";
+        if (rain >= 50) tip = "Consider packing a raincoat or umbrella.";
+        else if (high >= 25) tip = "Consider packing a hat and water bottle.";
+        else if (high <= 12) tip = "Consider packing a warm layer.";
+
+        result.innerHTML = `<strong>${esc(location.name)}:</strong>
+          ${esc(conditions[data.daily.weather_code[0]] || "Forecast available")}.
+          High ${esc(high)}°C; rain chance ${esc(rain)}%.<br>${tip}`;
+        status.textContent = "Forecast for today.";
+      } catch (error) {
+        result.textContent = "Weather isn’t available right now.";
+        status.textContent = error.message;
+      }
+    }
+
+    document.getElementById("weather-form").addEventListener("submit", e => {
+      e.preventDefault();
+      getWeather(document.getElementById("weather-place").value.trim());
+    });
+
+    renderHomework();
+    renderMeals();
+    renderChecklist();
+    getWeather("Melbourne");
+  </script>
+</body>
+</html>
